@@ -1,0 +1,6 @@
+# 原始数据和数据库太大，不进 git（README 里写清楚去哪下载）
+data/
+
+# Jupyter 运行时垃圾
+.ipynb_checkpoints/
+__pycache__/
