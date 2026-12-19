@@ -1,3 +1,40 @@
+# Taobao Display Ad Click Analysis: How to Get More Clicks from the Same Impressions
+
+*English summary below; the full write-up follows in Chinese (中文完整版在下方).*
+
+## Summary (English)
+
+**Question.** With a fixed number of ad impressions, how should a Taobao display advertiser allocate them (by time of day, audience, product price, and repeat exposure) to get the most clicks?
+
+**Data.** Alibaba's public Taobao display ad dataset ([Tianchi](https://tianchi.aliyun.com/dataset/56), CC BY-NC 4.0): **26,557,961 impressions**, 846,811 ads and 1,061,768 users over 8 days (May 6–13, 2017). Overall click-through rate (CTR): **5.14%**. The data has no cost or conversion information, so the analysis compares clicks only, not revenue or profit.
+
+**Tools.** SQL (SQLite), Python (pandas, matplotlib), Jupyter Notebook.
+
+**Method.**
+1. Loaded three CSV files (1.17 GB) into SQLite in batches; checked duplicates, missing values and placeholder prices.
+2. Calculated CTR by group with `GROUP BY`, `JOIN` and `CASE WHEN` (7 price bands), checking row counts after every join.
+3. Measured ad fatigue with a window function (`ROW_NUMBER() OVER (PARTITION BY user, adgroup_id ORDER BY time_stamp)`), and repeated the comparison on the same group of users to rule out a selection effect.
+4. Converted each finding into "extra clicks from the same impressions" to rank the recommendations.
+
+**Key findings.**
+- **Ad fatigue is the strongest lever.** CTR falls from 5.31% at the first view to 2.13% by the fifth. Among the same users who saw an ad at least 5 times, it falls from 10.97% to 2.13%.
+- **Early hours underperform.** CTR is 4.95% from 1 a.m. to 8 a.m. versus 5.18% at other times (lowest at 5–7 a.m., 4.82%), a pattern seen on 7 of the 8 days.
+- **Price matters most for CTR, but as a benchmark.** CTR drops from 5.97% (under ¥50) to 4.34% (over ¥3,000), so high-priced products should be judged against their own price band, not the overall average.
+- **Audience differences are real but small.** Women click more than men (5.24% vs 4.84%); the biggest age gap (0.67 points) applies to a group with under 2% of impressions.
+
+**Recommendations (ranked by estimated extra clicks).**
+
+| Priority | Action | Estimated extra clicks |
+|---|---|---|
+| 1 | Cap exposure at 2 views per user per ad (3 as a conservative option) | ~1.4% (~0.6% at 3) |
+| 2 | Shift impressions from 1–8 a.m. to after 9 a.m. | ~0.7% |
+| 3 | Set CTR benchmarks by price band | Avoids cutting budgets for high-priced items by mistake |
+| 4 | Lean slightly toward age levels 1 and 6 | ~0.5% (estimate) |
+
+**Limitations.** Effects overlap and cannot be added together; estimates assume CTR stays the same after shifting impressions; 8 days of data; no cost or conversion data; differences are correlations, not proven causes. A next step would be an A/B test of the frequency cap.
+
+---
+
 # 淘宝展示广告点击分析：同样的曝光，怎么分配点击最多？
 
 用阿里巴巴公开的 2,656 万条淘宝展示广告曝光记录，分析**投在什么时段、投给谁、投什么价位的商品、同一个人该看几次**，最后整理成一份按效果排序的投放建议。
