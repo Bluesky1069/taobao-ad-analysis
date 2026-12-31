@@ -30,17 +30,17 @@
 | `user_profile` | 用戶資料：性別、年齡層、消費檔次、城市層級、是否為大學生 | 1,061,768 位用戶 |
 
 - 期間：2017-05-06 至 2017-05-13，共 8 天（北京時間）
-- 整體點擊率：**5.14%**
+- 整體點擊率（CTR）：**5.14%**
 - 出處：阿里媽媽／天池「淘寶展示廣告點擊率預估資料集」（Ali_Display_Ad_Click），https://tianchi.aliyun.com/dataset/56 ，授權 CC BY-NC 4.0。本專案使用 Kaggle 上的副本：https://www.kaggle.com/datasets/pavansanagapati/ad-displayclick-data-on-taobaocom
-- 資料**沒有**廣告成本與成交資料，因此本專案只比較「點擊」，不比較營收或獲利。
+- 資料**沒有**廣告成本與成交資料，因此本專案只比較「點擊」，不比較營收或獲利；文中的單次點擊成本（CPC）是假設情境，不是實際花費。
 
 ---
 
 ## 分析方法
 
 1. **資料準備**：將三個 CSV（共 1.17GB）分批讀入 SQLite 資料庫；檢查重複、空值與不合理的價格（例如 99999999 元的佔位值，只有 47 次曝光，不影響結果，保留不刪）。
-2. **分組計算點擊率**：點擊率 = 點擊數 ÷ 曝光數。用 `GROUP BY` 依時段、用戶特徵、價格帶分組；用 `JOIN` 串接用戶表與廣告表；用 `CASE WHEN` 將價格分成 7 段。
-3. **廣告疲勞**：用視窗函數 `ROW_NUMBER() OVER (PARTITION BY user, adgroup_id ORDER BY time_stamp)` 算出「這是這個人第幾次看到這則廣告」，再依次數分組。
+2. **分組計算點擊率（CTR）**：CTR = 點擊數 ÷ 曝光數。用 `GROUP BY` 依時段、用戶特徵、價格帶分組；用 `JOIN` 串接用戶表與廣告表；用 `CASE WHEN` 將價格分成 7 段。
+3. **廣告疲勞**：用視窗函數 `ROW_NUMBER() OVER (PARTITION BY user, adgroup_id ORDER BY time_stamp)` 算出「這是這個人第幾次看到這則廣告」（即曝光頻次），再依次數分組。
 4. **估算影響**：每項發現都換算成「同樣的曝光，依建議調整後，點擊會多出多少」，用來排出優先順序。
 5. **檢查可信度**：每次 `JOIN` 後核對總筆數；樣本太少的組別（例如只有 9,189 次曝光的年齡層）不列入比較；廣告疲勞另外只比較「同一批人」，排除「比到不同的人」的可能。
 
@@ -89,7 +89,7 @@
 |---|---|---|---|---|---|---|---|
 | 點擊率 | 5.97% | 5.09% | 5.17% | 4.92% | 4.81% | 4.52% | 4.34% |
 
-最高與最低相差 1.63 個百分點，是所有因素中差距最大的。但廣告主不會為了點擊率去改價格，因此這項發現的用途是：**評估廣告時依價格帶分開設定標準**。例如 2,000 元商品的點擊率 4.5% 屬於正常，不應拿整體平均 5.14% 來判斷它「成效差」。
+最高與最低相差 1.63 個百分點，在所有因素中僅次於廣告疲勞（3.18）。但廣告主不會為了點擊率去改價格，因此這項發現的用途是：**評估廣告時依價格帶分開設定標準**。例如 2,000 元商品的點擊率 4.5% 屬於正常，不應拿整體平均 5.14% 來判斷它「成效差」。
 
 ### 4. 廣告疲勞：同一則廣告看越多次，越不想點
 
@@ -99,6 +99,15 @@
 | 同一批人（看過至少 5 次，約 6 萬組） | 10.97% | 5.37% | 3.67% | 2.63% | 2.13% |
 
 同一批人的點擊率也一路下降，所以不是「看很多次的人本來就不愛點」。前 3 次已經佔了 99% 的曝光。
+
+**換算成成本（情境試算）**：資料沒有實際花費，這裡假設廣告按曝光收費，每千次曝光成本（CPM）為 50 元，則單次點擊成本（CPC）= CPM ÷ 1000 ÷ CTR。
+
+| 第幾次看到 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| CPC（元，假設 CPM = 50） | 0.94 | 1.15 | 1.48 | 1.95 | 2.35 |
+| 相對於第 1 次的倍數 | 1.0 | 1.2 | 1.6 | 2.1 | 2.5 |
+
+同樣買一次點擊，第 5 次曝光的成本是第 1 次的 2.5 倍。只要每次曝光的價格相同，不論 CPM 是多少，倍數都一樣；若平台改為按點擊收費，這個結論就不適用。
 
 ---
 
@@ -126,8 +135,8 @@
 
 ## 如果有更多資源，下一步會做
 
-1. 用 A/B 測試實際驗證頻次上限的效果。
-2. 取得成本與成交資料，把點擊換算成營收。
+1. 用 A/B 測試驗證頻次上限：將用戶隨機分成兩組，一組設上限 2 次，一組維持現狀，在曝光量相同的條件下比較 CTR 與 CPC。
+2. 取得花費與成交資料，計算轉換率（CVR）、單次轉換成本（CPA）與廣告投資報酬率（ROAS），確認頻次上限是否真的更賺錢，而不只是點擊更多。
 3. 用統計檢定（例如兩比例 z 檢定）正式確認各組差異是否顯著。
 
 ---
@@ -173,9 +182,9 @@ taobao_ad_analysis/
 4. Converted each finding into "extra clicks from the same impressions" to rank the recommendations.
 
 **Key findings.**
-- **Ad fatigue is the strongest lever.** CTR falls from 5.31% at the first view to 2.13% by the fifth. Among the same users who saw an ad at least 5 times, it falls from 10.97% to 2.13%.
+- **Ad fatigue is the strongest lever.** CTR falls from 5.31% at the first view to 2.13% by the fifth. Among the same users who saw an ad at least 5 times, it falls from 10.97% to 2.13%. As a cost scenario (the data has no actual spend), if every impression costs the same, a click at the fifth view costs 2.5 times as much as at the first: at an assumed CPM of 50, CPC rises from 0.94 to 2.35. This does not apply if ads are billed per click.
 - **Early hours underperform.** CTR is 4.95% from 1 a.m. to 8 a.m. versus 5.18% at other times (lowest at 5–7 a.m., 4.82%), a pattern seen on 7 of the 8 days.
-- **Price matters most for CTR, but as a benchmark.** CTR drops from 5.97% (under ¥50) to 4.34% (over ¥3,000), so high-priced products should be judged against their own price band, not the overall average.
+- **Price has the second-largest gap (1.63 points, after ad fatigue at 3.18), but is best used as a benchmark.** CTR drops from 5.97% (under ¥50) to 4.34% (over ¥3,000), so high-priced products should be judged against their own price band, not the overall average.
 - **Audience differences are real but small.** Women click more than men (5.24% vs 4.84%); the biggest age gap (0.67 points) applies to a group with under 2% of impressions.
 
 **Recommendations (ranked by estimated extra clicks).**
@@ -187,4 +196,6 @@ taobao_ad_analysis/
 | 3 | Set CTR benchmarks by price band | Avoids cutting budgets for high-priced items by mistake |
 | 4 | Lean slightly toward age levels 1 and 6 | ~0.5% (estimate) |
 
-**Limitations.** Effects overlap and cannot be added together; estimates assume CTR stays the same after shifting impressions; 8 days of data; no cost or conversion data; differences are correlations, not proven causes. A next step would be an A/B test of the frequency cap.
+**Limitations.** Effects overlap and cannot be added together; estimates assume CTR stays the same after shifting impressions; 8 days of data; no cost or conversion data; differences are correlations, not proven causes. The CPC figures are a scenario, not actual costs.
+
+**Next steps.** Run an A/B test of the frequency cap (users randomly split between a cap of 2 and no change, comparing CTR and CPC at equal impressions), then use spend and conversion data to calculate CVR, CPA and ROAS and check whether the cap improves profit, not just clicks.
